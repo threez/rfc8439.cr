@@ -150,13 +150,17 @@ class Crypto::ChaCha20::Native < Crypto::ChaCha20::Cipher
 
   # reads from plaintext and writes to encrypted
   def encrypt(plaintext : IO, encrypted : IO)
-    plaintext_block = uninitialized UInt8[16]
-    encrypted_block = uninitialized UInt8[16]
+    buffer = Bytes.new(BLOCK_SIZE)
     loop do
-      n = plaintext.read(plaintext_block)
-      break if n == 0
-      encrypt(plaintext_block, encrypted_block)
-      encrypted.write(encrypted_block.raw[0, n])
+      # only the last block may be partial, otherwise keystream would be skipped
+      size = 0
+      while size < BLOCK_SIZE
+        n = plaintext.read(buffer + size)
+        break if n == 0
+        size += n
+      end
+      encrypted.write(encrypt(buffer[0, size])) if size > 0
+      break if size < BLOCK_SIZE
     end
   end
 

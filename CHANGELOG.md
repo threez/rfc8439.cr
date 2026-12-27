@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ChaCha20::Native` (and `Neon`) skipped a keystream block after every `encrypt`
   of a multiple of 64 bytes, so consecutive calls were not RFC 8439 compatible.
 - `AeadChacha20Poly1305#decrypt` raised for messages without additional data.
+- `ChaCha20::Native#encrypt(IO, IO)` did not compile when used.
 
 ### Security
 

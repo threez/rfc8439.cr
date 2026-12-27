@@ -267,3 +267,24 @@ chacha20_specs("Native", Crypto::ChaCha20::Native)
 {% end %}
 
 chacha20_specs("OpenSSL", Crypto::ChaCha20::OpenSSL)
+
+describe Crypto::ChaCha20::Native do
+  it "encrypts from IO to IO" do
+    data = Bytes.new(150, &.to_u8)
+    expected = Crypto::ChaCha20::Native.new(Bytes.new(32), Bytes.new(12)).encrypt(data)
+
+    reader, writer = IO.pipe
+    spawn do
+      # short reads must not disturb the keystream
+      [data[0, 10], data[10, 90], data[100, 50]].each do |part|
+        writer.write(part)
+        writer.flush
+        Fiber.yield
+      end
+      writer.close
+    end
+    encrypted = IO::Memory.new
+    Crypto::ChaCha20::Native.new(Bytes.new(32), Bytes.new(12)).encrypt(reader, encrypted)
+    encrypted.to_slice.should eq(expected)
+  end
+end
