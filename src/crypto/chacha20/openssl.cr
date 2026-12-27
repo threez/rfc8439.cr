@@ -16,17 +16,21 @@ require "openssl"
     end
 
     def encrypt(plaintext : Bytes) : Bytes
+      blocks = (plaintext.size + BLOCK_SIZE - 1) // BLOCK_SIZE
+      check_counter(blocks)
       cipher = ::OpenSSL::Cipher.new("chacha20")
       cipher.encrypt
       cipher.key = @key
       cipher.iv = make_iv
-      blocks = (plaintext.size + BLOCK_SIZE - 1) // BLOCK_SIZE
       @counter &+= blocks.to_u32
       cipher.update(plaintext) + cipher.final
     end
 
     def encrypt(plaintext : Bytes, encrypted : Bytes) : Nil
       raise "encrypted needs to be multiple of #{BLOCK_SIZE}" unless encrypted.size % BLOCK_SIZE == 0
+
+      blocks = encrypted.size // BLOCK_SIZE
+      check_counter(blocks)
 
       # Copy plaintext into encrypted buffer (pad remainder with zeros)
       encrypted.copy_from(plaintext)
@@ -41,11 +45,11 @@ require "openssl"
       result = cipher.update(encrypted) + cipher.final
       encrypted.copy_from(result)
 
-      blocks = encrypted.size // BLOCK_SIZE
       @counter &+= blocks.to_u32
     end
 
     def next_key_block : UInt32[16]
+      check_counter(1)
       zeros = Bytes.new(BLOCK_SIZE, 0_u8)
       cipher = ::OpenSSL::Cipher.new("chacha20")
       cipher.encrypt
@@ -69,6 +73,11 @@ require "openssl"
 
     def reset
       @counter = 0_u32
+    end
+
+    # The block counter must not wrap, that would reuse the keystream.
+    private def check_counter(blocks : Int32) : Nil
+      raise "counter overflow, more then 256 GB encrypted" if @counter.to_u64 + blocks > UInt32::MAX
     end
 
     private def make_iv : Bytes

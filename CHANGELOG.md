@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a multiple of 64 bytes, so consecutive calls were not RFC 8439 compatible.
 - `AeadChacha20Poly1305#decrypt` raised for messages without additional data.
 
+### Security
+
+- `ChaCha20::OpenSSL` (the default backend) raises when the 32-bit block counter
+  overflows, like `ChaCha20::Native` does, instead of reusing the keystream.
+
 ## [1.2.0] - 2026-10-11
 
 ### Added

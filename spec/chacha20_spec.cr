@@ -235,6 +235,13 @@ macro chacha20_specs(name, klass)
       cipher.encrypt(Bytes.new(128)).should eq(whole[64, 128])
     end
 
+    it "raises instead of reusing the keystream when the counter overflows" do
+      cipher = {{ klass }}.new(Bytes.new(32), Bytes.new(12), UInt32::MAX - 1)
+      expect_raises(Exception, /counter overflow/) { cipher.encrypt(Bytes.new(192)) }
+      cipher = {{ klass }}.new(Bytes.new(32), Bytes.new(12), UInt32::MAX - 1)
+      expect_raises(Exception, /counter overflow/) { cipher.encrypt(Bytes.new(192), Bytes.new(192)) }
+    end
+
     describe "example" do
       it "should work" do
         key = "00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f:10:11:12:13:14:15:16:17:18:19:1a:1b:1c:1d:1e:1f"
