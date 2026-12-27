@@ -165,5 +165,17 @@ describe Crypto::AeadChacha20Poly1305 do
         tag.should eq(expected_tag)
       end
     end
+
+    it "decrypts messages without additional data" do
+      mem = IO::Memory.new
+      aead = Crypto::AeadChacha20Poly1305.new(key, nonce, mem)
+      aead.update(data)
+      tag = aead.final
+
+      plaintext = IO::Memory.new
+      aead = Crypto::AeadChacha20Poly1305.new(key, nonce, plaintext)
+      aead.decrypt(mem.to_slice, tag).should be_empty
+      plaintext.to_slice.should eq(data)
+    end
   end
 end

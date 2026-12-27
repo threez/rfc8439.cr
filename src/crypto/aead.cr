@@ -67,7 +67,7 @@ class Crypto::AeadChacha20Poly1305
     @io.write(@cipher.encrypt(plaintext))
 
     # aad
-    data[0..(aad_size &- 1)]
+    data[0, aad_size]
   end
 
   # One-shot form of AEAD_CHACHA20_POLY1305 as specified in RFC 8439
