@@ -178,4 +178,15 @@ describe Crypto::AeadChacha20Poly1305 do
       plaintext.to_slice.should eq(data)
     end
   end
+
+  it "rejects tags of the wrong size" do
+    key = Bytes.new(32)
+    nonce = Bytes.new(12)
+    ciphertext, tag = Crypto::AeadChacha20Poly1305.encrypt(key, nonce, Bytes.empty, "x".to_slice)
+    [tag[0, 0], tag[0, 15]].each do |short|
+      expect_raises(Crypto::TagException) do
+        Crypto::AeadChacha20Poly1305.decrypt(key, nonce, Bytes.empty, ciphertext, short)
+      end
+    end
+  end
 end

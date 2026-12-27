@@ -1,3 +1,5 @@
+require "crypto/subtle"
+
 class Crypto::TagException < Exception; end
 
 # AEAD_CHACHA20_POLY1305 is an authenticated encryption with additional
@@ -50,7 +52,7 @@ class Crypto::AeadChacha20Poly1305
     # validate the tag
     @mac.update(data)
     cipher_tag = @mac.final
-    if tag != cipher_tag
+    unless Crypto::Subtle.constant_time_compare(tag, cipher_tag)
       raise TagException.new("mismatching tag for cipher text")
     end
 
@@ -92,7 +94,7 @@ class Crypto::AeadChacha20Poly1305
   # not match.
   def self.decrypt(key : Bytes, nonce : Bytes, aad : Bytes, ciphertext : Bytes, tag : Bytes) : Bytes
     calculated_tag = mac(key, nonce, aad, ciphertext)
-    if tag != calculated_tag
+    unless Crypto::Subtle.constant_time_compare(tag, calculated_tag)
       raise TagException.new("mismatching tag for cipher text")
     end
     Crypto::ChaCha20.new(key, nonce, 1_u32).encrypt(ciphertext)

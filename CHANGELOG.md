@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ChaCha20::OpenSSL` (the default backend) raises when the 32-bit block counter
   overflows, like `ChaCha20::Native` does, instead of reusing the keystream.
+- Authentication tags are compared in constant time.
 
 ## [1.2.0] - 2026-10-11
 
