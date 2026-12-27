@@ -71,8 +71,8 @@ class Crypto::ChaCha20::Native < Crypto::ChaCha20::Cipher
 
   # encrypt the plaintext returns the encrypted bytes
   def encrypt(plaintext : Bytes) : Bytes
-    # caclulate block size based on plaintext
-    size = plaintext.size + (BLOCK_SIZE - plaintext.size % BLOCK_SIZE)
+    # round up to full blocks, without consuming an extra block when aligned
+    size = (plaintext.size + BLOCK_SIZE - 1) // BLOCK_SIZE * BLOCK_SIZE
     encrypted = Bytes.new(size, 0x00)
     encrypt(plaintext, encrypted)
     encrypted[0, plaintext.size]

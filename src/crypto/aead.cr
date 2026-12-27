@@ -15,6 +15,7 @@ class Crypto::AeadChacha20Poly1305
     @mac = Crypto::Poly1305.chacha20(@cipher)
     @aad_size = 0_u64
     @plaintext_size = 0_u64
+    @keystream = Bytes.empty
   end
 
   # Arbitrary length additional authenticated data (AAD).
@@ -29,7 +30,7 @@ class Crypto::AeadChacha20Poly1305
   # last call might be with less then 16 bytes
   def update(data : Bytes)
     @plaintext_size += data.size
-    write(@cipher.encrypt(data))
+    write(encrypt(data))
   end
 
   # write final footer
@@ -119,6 +120,30 @@ class Crypto::AeadChacha20Poly1305
     mac.update(lengths.to_slice)
 
     mac.final
+  end
+
+  # The cipher always starts a new 64 byte block. Keep what is left of the
+  # keystream so that updates can end anywhere within a block.
+  private def encrypt(data : Bytes) : Bytes
+    encrypted = Bytes.new(data.size)
+    head = Math.min(@keystream.size, data.size)
+    xor(data[0, head], encrypted)
+    @keystream += head
+
+    tail = (data.size - head) % Crypto::ChaCha20::BLOCK_SIZE
+    full = data.size - head - tail
+    @cipher.encrypt(data[head, full]).copy_to(encrypted + head) if full > 0
+
+    if tail > 0
+      @keystream = @cipher.encrypt(Bytes.new(Crypto::ChaCha20::BLOCK_SIZE))
+      xor(data[head + full, tail], encrypted + (head + full))
+      @keystream += tail
+    end
+    encrypted
+  end
+
+  private def xor(data : Bytes, target : Bytes) : Nil
+    data.each_with_index { |byte, i| target[i] = byte ^ @keystream[i] }
   end
 
   private def write(data : Bytes)

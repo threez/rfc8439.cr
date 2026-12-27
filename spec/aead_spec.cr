@@ -146,4 +146,24 @@ describe Crypto::AeadChacha20Poly1305 do
       end
     end
   end
+
+  describe "streaming interface" do
+    key = Bytes.new(32, &.to_u8)
+    nonce = Bytes.new(12, &.to_u8)
+    data = Bytes.new(200) { |i| (i &* 7).to_u8! }
+
+    [16, 32, 48, 64, 80, 128].each do |chunk|
+      it "produces the RFC 8439 ciphertext for #{chunk} byte updates" do
+        mem = IO::Memory.new
+        aead = Crypto::AeadChacha20Poly1305.new(key, nonce, mem)
+        aead.aad("header".to_slice)
+        0.step(to: data.size - 1, by: chunk) { |i| aead.update(data[i, Math.min(chunk, data.size - i)]) }
+        tag = aead.final
+
+        ciphertext, expected_tag = Crypto::AeadChacha20Poly1305.encrypt(key, nonce, "header".to_slice, data)
+        mem.to_slice[16, data.size].should eq(ciphertext)
+        tag.should eq(expected_tag)
+      end
+    end
+  end
 end

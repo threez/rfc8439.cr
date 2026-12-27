@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The streaming `AeadChacha20Poly1305#update` produced a wrong ciphertext when it
+  was called repeatedly with sizes that are not a multiple of 64 bytes (16 byte
+  multiples are documented as fine). The tag was valid, so decrypting returned
+  garbage without an error.
+- `ChaCha20::Native` (and `Neon`) skipped a keystream block after every `encrypt`
+  of a multiple of 64 bytes, so consecutive calls were not RFC 8439 compatible.
+
 ## [1.2.0] - 2026-10-11
 
 ### Added
