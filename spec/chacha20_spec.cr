@@ -226,6 +226,22 @@ macro chacha20_specs(name, klass)
       end
     end
 
+    it "continues the keystream across calls with full blocks" do
+      key = Bytes.new(32, &.to_u8)
+      nonce = Bytes.new(12, &.to_u8)
+      whole = {{ klass }}.new(key, nonce).encrypt(Bytes.new(192))
+      cipher = {{ klass }}.new(key, nonce)
+      cipher.encrypt(Bytes.new(64)).should eq(whole[0, 64])
+      cipher.encrypt(Bytes.new(128)).should eq(whole[64, 128])
+    end
+
+    it "raises instead of reusing the keystream when the counter overflows" do
+      cipher = {{ klass }}.new(Bytes.new(32), Bytes.new(12), UInt32::MAX - 1)
+      expect_raises(Exception, /counter overflow/) { cipher.encrypt(Bytes.new(192)) }
+      cipher = {{ klass }}.new(Bytes.new(32), Bytes.new(12), UInt32::MAX - 1)
+      expect_raises(Exception, /counter overflow/) { cipher.encrypt(Bytes.new(192), Bytes.new(192)) }
+    end
+
     describe "example" do
       it "should work" do
         key = "00:01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f:10:11:12:13:14:15:16:17:18:19:1a:1b:1c:1d:1e:1f"
@@ -251,3 +267,24 @@ chacha20_specs("Native", Crypto::ChaCha20::Native)
 {% end %}
 
 chacha20_specs("OpenSSL", Crypto::ChaCha20::OpenSSL)
+
+describe Crypto::ChaCha20::Native do
+  it "encrypts from IO to IO" do
+    data = Bytes.new(150, &.to_u8)
+    expected = Crypto::ChaCha20::Native.new(Bytes.new(32), Bytes.new(12)).encrypt(data)
+
+    reader, writer = IO.pipe
+    spawn do
+      # short reads must not disturb the keystream
+      [data[0, 10], data[10, 90], data[100, 50]].each do |part|
+        writer.write(part)
+        writer.flush
+        Fiber.yield
+      end
+      writer.close
+    end
+    encrypted = IO::Memory.new
+    Crypto::ChaCha20::Native.new(Bytes.new(32), Bytes.new(12)).encrypt(reader, encrypted)
+    encrypted.to_slice.should eq(expected)
+  end
+end

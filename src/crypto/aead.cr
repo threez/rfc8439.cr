@@ -1,3 +1,5 @@
+require "crypto/subtle"
+
 class Crypto::TagException < Exception; end
 
 # AEAD_CHACHA20_POLY1305 is an authenticated encryption with additional
@@ -15,6 +17,7 @@ class Crypto::AeadChacha20Poly1305
     @mac = Crypto::Poly1305.chacha20(@cipher)
     @aad_size = 0_u64
     @plaintext_size = 0_u64
+    @keystream = Bytes.empty
   end
 
   # Arbitrary length additional authenticated data (AAD).
@@ -29,7 +32,7 @@ class Crypto::AeadChacha20Poly1305
   # last call might be with less then 16 bytes
   def update(data : Bytes)
     @plaintext_size += data.size
-    write(@cipher.encrypt(data))
+    write(encrypt(data))
   end
 
   # write final footer
@@ -49,7 +52,7 @@ class Crypto::AeadChacha20Poly1305
     # validate the tag
     @mac.update(data)
     cipher_tag = @mac.final
-    if tag != cipher_tag
+    unless Crypto::Subtle.constant_time_compare(tag, cipher_tag)
       raise TagException.new("mismatching tag for cipher text")
     end
 
@@ -66,7 +69,7 @@ class Crypto::AeadChacha20Poly1305
     @io.write(@cipher.encrypt(plaintext))
 
     # aad
-    data[0..(aad_size &- 1)]
+    data[0, aad_size]
   end
 
   # One-shot form of AEAD_CHACHA20_POLY1305 as specified in RFC 8439
@@ -91,7 +94,7 @@ class Crypto::AeadChacha20Poly1305
   # not match.
   def self.decrypt(key : Bytes, nonce : Bytes, aad : Bytes, ciphertext : Bytes, tag : Bytes) : Bytes
     calculated_tag = mac(key, nonce, aad, ciphertext)
-    if tag != calculated_tag
+    unless Crypto::Subtle.constant_time_compare(tag, calculated_tag)
       raise TagException.new("mismatching tag for cipher text")
     end
     Crypto::ChaCha20.new(key, nonce, 1_u32).encrypt(ciphertext)
@@ -119,6 +122,30 @@ class Crypto::AeadChacha20Poly1305
     mac.update(lengths.to_slice)
 
     mac.final
+  end
+
+  # The cipher always starts a new 64 byte block. Keep what is left of the
+  # keystream so that updates can end anywhere within a block.
+  private def encrypt(data : Bytes) : Bytes
+    encrypted = Bytes.new(data.size)
+    head = Math.min(@keystream.size, data.size)
+    xor(data[0, head], encrypted)
+    @keystream += head
+
+    tail = (data.size - head) % Crypto::ChaCha20::BLOCK_SIZE
+    full = data.size - head - tail
+    @cipher.encrypt(data[head, full]).copy_to(encrypted + head) if full > 0
+
+    if tail > 0
+      @keystream = @cipher.encrypt(Bytes.new(Crypto::ChaCha20::BLOCK_SIZE))
+      xor(data[head + full, tail], encrypted + (head + full))
+      @keystream += tail
+    end
+    encrypted
+  end
+
+  private def xor(data : Bytes, target : Bytes) : Nil
+    data.each_with_index { |byte, i| target[i] = byte ^ @keystream[i] }
   end
 
   private def write(data : Bytes)
