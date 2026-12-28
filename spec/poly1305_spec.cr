@@ -2,6 +2,19 @@ require "./spec_helper"
 
 macro poly1305_specs(name, klass)
   describe {{ name }} do
+    it "gives the same tag however the message is split into updates" do
+      key = Bytes.new(32) { |i| (i &* 11 &+ 3).to_u8! }
+      msg = Bytes.new(83) { |i| (i &* 7).to_u8! }
+      expected = {{ klass }}.auth(key, msg)
+      to_hex(expected).should eq("59c8d152d81aeca363cf4d54d60f51c8")
+      (1..83).each do |size|
+        mac = {{ klass }}.new(key)
+        0.step(to: msg.size - 1, by: size) { |i| mac.update(msg[i, Math.min(size, msg.size - i)]) }
+        mac.update(Bytes.empty)
+        mac.final.should eq(expected)
+      end
+    end
+
     it "2.5.2.  Poly1305 Example and Test Vector" do
       key = "85:d6:be:78:57:55:6d:33:7f:44:52:fe:42:d5:06:a8:01:03:80:8a:fb:0d:b2:fd:4a:bf:f6:af:41:49:f5:1b"
       msg = "
