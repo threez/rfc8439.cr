@@ -4,5 +4,5 @@ require "./crypto/aead"
 require "./crypto/hex"
 
 module Rfc8439
-  VERSION = "1.2.3"
+  VERSION = "1.2.4"
 end

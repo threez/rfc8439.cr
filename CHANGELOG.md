@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-28
+
 ### Fixed
 
 - `Crypto::AeadChacha20Poly1305.encrypt`/`.decrypt` computed wrong tags without OpenSSL 3
