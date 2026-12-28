@@ -1,4 +1,5 @@
 require "../chacha20"
+require "./buffered"
 
 # Poly1305 message authentication code (pure Crystal limb-arithmetic backend).
 #
@@ -6,6 +7,8 @@ require "../chacha20"
 # following the poly1305-donna algorithm. Avoids heap-allocated BigInt
 # entirely.
 class Crypto::Poly1305::Fast < Crypto::Poly1305::MAC
+  include Buffered
+
   # :nodoc:
   BLOCK_SIZE = 16
   # :nodoc:
@@ -76,12 +79,10 @@ class Crypto::Poly1305::Fast < Crypto::Poly1305::MAC
     initialize(Crypto::Hex.bytes(key))
   end
 
-  # Processes a message fragment.
-  def update(msg : Bytes)
+  private def process_blocks(msg : Bytes)
     offset = 0
     remaining = msg.size
 
-    # Process full 16-byte blocks
     while remaining >= BLOCK_SIZE
       n = IO::ByteFormat::LittleEndian.decode(UInt128, msg[offset, BLOCK_SIZE])
 
@@ -95,26 +96,26 @@ class Crypto::Poly1305::Fast < Crypto::Poly1305::MAC
       offset &+= BLOCK_SIZE
       remaining &-= BLOCK_SIZE
     end
+  end
 
-    # Process partial final block
-    if remaining > 0
-      # Zero-pad to 16 bytes, then add sentinel byte at position remaining
-      buf = Bytes.new(BLOCK_SIZE, 0_u8)
-      msg[offset, remaining].copy_to(buf.to_slice)
-      n = IO::ByteFormat::LittleEndian.decode(UInt128, buf)
-      # Add sentinel: 0x01 at bit position remaining*8
-      n |= 1_u128 << (remaining &* 8)
+  private def process_last(msg : Bytes)
+    # Zero-pad to 16 bytes, then add sentinel byte behind the message
+    buf = uninitialized UInt8[BLOCK_SIZE]
+    buf.fill(0_u8)
+    msg.copy_to(buf.to_slice)
+    n = IO::ByteFormat::LittleEndian.decode(UInt128, buf.to_slice)
+    n |= 1_u128 << (msg.size &* 8)
 
-      @h0 &+= (n & MASK44).to_u64!
-      @h1 &+= ((n >> 44) & MASK44).to_u64!
-      @h2 &+= (n >> 88).to_u64! & MASK42
+    @h0 &+= (n & MASK44).to_u64!
+    @h1 &+= ((n >> 44) & MASK44).to_u64!
+    @h2 &+= (n >> 88).to_u64! & MASK42
 
-      multiply_reduce
-    end
+    multiply_reduce
   end
 
   # Finalizes the MAC computation and returns the 16-byte authenticator.
   def final : Bytes
+    flush
     h0 = @h0
     h1 = @h1
     h2 = @h2

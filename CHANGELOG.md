@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-28
+
+### Fixed
+
+- `Crypto::AeadChacha20Poly1305.encrypt`/`.decrypt` computed wrong tags without OpenSSL 3
+  (the `Fast` and `Native` Poly1305 backends) unless the sizes of the additional data and
+  the plaintext were multiples of 16 bytes. Other implementations rejected such messages.
+  Messages encrypted that way with 1.2.0 to 1.2.3 cannot be decrypted any more.
+- `Poly1305::Fast#update` and `Poly1305::Native#update` accept fragments of any size, like
+  the OpenSSL backend.
+
 ## [1.2.3] - 2026-12-27
 
 ### Fixed
